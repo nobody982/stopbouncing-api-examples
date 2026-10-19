@@ -26,7 +26,7 @@
           "parameters": [
             {
               "name": "email",
-              "value": "={{ $json.email }}"
+              "value": "={{ $json.body.email }}"
             }
           ]
         },
