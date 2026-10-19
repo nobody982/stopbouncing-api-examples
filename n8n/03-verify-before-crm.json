@@ -1,0 +1,353 @@
+{
+  "name": "StopBouncing — Verify Emails Before CRM Import",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "import-contacts",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "3c4d5e6f-0001-0001-0001-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sb-crm-import-webhook",
+      "notes": "Receives a JSON body with a 'contacts' array: [{\"email\":\"...\",\"name\":\"...\"}, ...]"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "contacts",
+        "options": {}
+      },
+      "id": "3c4d5e6f-0002-0002-0002-000000000002",
+      "name": "Split Contact List",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "notes": "Splits the contacts array into individual items, one per contact."
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "3c4d5e6f-0003-0003-0003-000000000003",
+      "name": "Process One at a Time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "amount": 1100,
+        "unit": "milliseconds"
+      },
+      "id": "3c4d5e6f-0004-0004-0004-000000000004",
+      "name": "Rate Limit Delay",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [900, 300],
+      "notes": "1100ms between requests keeps throughput at ~54 req/min, under the 60 req/min API limit."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.stopbouncing.com/api/v1/verify",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "3c4d5e6f-0005-0005-0005-000000000005",
+      "name": "Verify Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "sb-api-key-credential",
+          "name": "StopBouncing API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-not-invalid",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "invalid",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "cond-not-disposable",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "disposable",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3c4d5e6f-0006-0006-0006-000000000006",
+      "name": "Accept for Import?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1340, 300],
+      "notes": "Lets through valid, unknown, and role addresses. Drops invalid and disposable."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-crm-email",
+              "name": "email",
+              "value": "={{ $('Process One at a Time').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-crm-name",
+              "name": "name",
+              "value": "={{ $('Process One at a Time').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-crm-status",
+              "name": "email_status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-crm-verified-at",
+              "name": "email_verified_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c4d5e6f-0007-0007-0007-000000000007",
+      "name": "Prepare CRM Contact",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1560, 180],
+      "notes": "Prepares the contact record. Replace this node with your CRM's 'Create Contact' node (HubSpot, Salesforce, Pipedrive, etc.)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_CRM_API_ENDPOINT/contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $json.name }}"
+            },
+            {
+              "name": "email_status",
+              "value": "={{ $json.email_status }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "3c4d5e6f-0008-0008-0008-000000000008",
+      "name": "Create CRM Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 180],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "crm-api-credential",
+          "name": "CRM API Key"
+        }
+      },
+      "notes": "Replace URL and credential with your actual CRM. Or delete this node and use n8n's native CRM nodes (HubSpot, Salesforce, Pipedrive, Zoho, etc.)."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-skipped-email",
+              "name": "email",
+              "value": "={{ $('Process One at a Time').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-skipped-status",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-skipped-reason",
+              "name": "reason",
+              "value": "Skipped — email is invalid or disposable",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c4d5e6f-0009-0009-0009-000000000009",
+      "name": "Log Skipped Contact",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1560, 420],
+      "notes": "Optional: connect this to a Google Sheets node or a Slack notification to track rejected contacts."
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Split Contact List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Contact List": {
+      "main": [
+        [
+          {
+            "node": "Process One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process One at a Time": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Delay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Delay": {
+      "main": [
+        [
+          {
+            "node": "Verify Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Email": {
+      "main": [
+        [
+          {
+            "node": "Accept for Import?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept for Import?": {
+      "main": [
+        [
+          {
+            "node": "Prepare CRM Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Skipped Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CRM Contact": {
+      "main": [
+        [
+          {
+            "node": "Create CRM Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create CRM Contact": {
+      "main": [
+        [
+          {
+            "node": "Process One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Skipped Contact": {
+      "main": [
+        [
+          {
+            "node": "Process One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Receives a list of contacts via webhook, verifies each email address using the StopBouncing API, and creates only clean contacts in your CRM. Invalid and disposable addresses are logged and skipped. Valid, unknown, and role addresses pass through.\n\nHow to use:\n1. Replace the 'Create CRM Contact' HTTP Request node with your CRM's native n8n node (HubSpot, Salesforce, Pipedrive, Zoho, etc.).\n2. Connect 'Log Skipped Contact' to a Sheets or Slack node to track rejections.\n3. POST a JSON body to the webhook: { \"contacts\": [{\"email\": \"user@example.com\", \"name\": \"Jane Smith\"}, ...] }"
+  }
+}
