@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "import-contacts",
+        "authentication": "headerAuth",
         "responseMode": "onReceived",
         "options": {}
       },
@@ -14,19 +15,36 @@
       "typeVersion": 2,
       "position": [240, 300],
       "webhookId": "sb-crm-import-webhook",
-      "notes": "Receives a JSON body with a 'contacts' array: [{\"email\":\"...\",\"name\":\"...\"}, ...]"
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhook-auth-credential",
+          "name": "Webhook Auth"
+        }
+      },
+      "notes": "Expects: Authorization: Bearer <your-secret> header.\nReceives a JSON body: { \"contacts\": [{\"email\":\"...\",\"name\":\"...\"}, ...] }"
     },
     {
       "parameters": {
-        "fieldToSplitOut": "body.contacts",
+        "jsCode": "const body = $input.first().json.body;\n\nif (!body || !Array.isArray(body.contacts)) {\n  throw new Error('Request body must contain a \"contacts\" array.');\n}\n\nconst MAX_CONTACTS = 100;\nif (body.contacts.length > MAX_CONTACTS) {\n  throw new Error(`Batch too large: ${body.contacts.length} contacts. Maximum is ${MAX_CONTACTS} per request.`);\n}\n\nif (body.contacts.length === 0) {\n  throw new Error('\"contacts\" array is empty.');\n}\n\nfor (const c of body.contacts) {\n  if (!c.email || typeof c.email !== 'string') {\n    throw new Error(`Each contact must have an \"email\" string field. Got: ${JSON.stringify(c)}`);\n  }\n}\n\nreturn [{ json: { contacts: body.contacts, count: body.contacts.length } }];"
+      },
+      "id": "3c4d5e6f-000a-000a-000a-00000000000a",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "notes": "Validates that body.contacts is a non-empty array with max 100 items. Each item must have an email field. Throws on invalid input — check execution logs if contacts are not being processed."
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "contacts",
         "options": {}
       },
       "id": "3c4d5e6f-0002-0002-0002-000000000002",
       "name": "Split Contact List",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
-      "position": [460, 300],
-      "notes": "Splits the contacts array into individual items, one per contact."
+      "position": [680, 300],
+      "notes": "Splits the validated contacts array into individual items, one per contact."
     },
     {
       "parameters": {
@@ -37,7 +55,7 @@
       "name": "Process One at a Time",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
-      "position": [680, 300]
+      "position": [900, 300]
     },
     {
       "parameters": {
@@ -48,8 +66,8 @@
       "name": "Rate Limit Delay",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [900, 300],
-      "notes": "1100ms between requests keeps throughput at ~54 req/min, under the 60 req/min API limit."
+      "position": [1120, 300],
+      "notes": "1100ms between requests keeps throughput at ~54 req/min, safely under the 60 req/min API limit. This delay is bypassed in test/manual mode — only active in production."
     },
     {
       "parameters": {
@@ -74,7 +92,7 @@
       "name": "Verify Email",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1120, 300],
+      "position": [1340, 300],
       "credentials": {
         "httpHeaderAuth": {
           "id": "sb-api-key-credential",
@@ -118,8 +136,8 @@
       "name": "Accept for Import?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1340, 300],
-      "notes": "Lets through valid, unknown, and role addresses. Drops invalid and disposable."
+      "position": [1560, 300],
+      "notes": "Accepts: valid, role, unknown. Rejects: invalid, disposable."
     },
     {
       "parameters": {
@@ -157,8 +175,8 @@
       "name": "Prepare CRM Contact",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1560, 180],
-      "notes": "Prepares the contact record. Replace this node with your CRM's 'Create Contact' node (HubSpot, Salesforce, Pipedrive, etc.)."
+      "position": [1780, 180],
+      "notes": "Replace this SET node with your CRM's native 'Create Contact' node (HubSpot, Salesforce, Pipedrive, etc.) and delete the Create CRM Contact node below."
     },
     {
       "parameters": {
@@ -192,14 +210,14 @@
       "name": "Create CRM Contact",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1780, 180],
+      "position": [2000, 180],
       "credentials": {
         "httpHeaderAuth": {
           "id": "crm-api-credential",
           "name": "CRM API Key"
         }
       },
-      "notes": "Replace URL and credential with your actual CRM. Or delete this node and use n8n's native CRM nodes (HubSpot, Salesforce, Pipedrive, Zoho, etc.)."
+      "notes": "Replace URL with your CRM endpoint and CRM API Key credential with your CRM's auth. Or swap this entire node for a native n8n CRM node (HubSpot, Salesforce, Pipedrive, Zoho, etc.)."
     },
     {
       "parameters": {
@@ -231,12 +249,23 @@
       "name": "Log Skipped Contact",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1560, 420],
-      "notes": "Optional: connect this to a Google Sheets node or a Slack notification to track rejected contacts."
+      "position": [1780, 420],
+      "notes": "Connect this to a Google Sheets node or Slack notification to track rejected contacts."
     }
   ],
   "connections": {
     "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
       "main": [
         [
           {
@@ -348,6 +377,6 @@
     "executionOrder": "v1"
   },
   "meta": {
-    "description": "Receives a list of contacts via webhook, verifies each email address using the StopBouncing API, and creates only clean contacts in your CRM. Invalid and disposable addresses are logged and skipped. Valid, unknown, and role addresses pass through.\n\nHow to use:\n1. Replace the 'Create CRM Contact' HTTP Request node with your CRM's native n8n node (HubSpot, Salesforce, Pipedrive, Zoho, etc.).\n2. Connect 'Log Skipped Contact' to a Sheets or Slack node to track rejections.\n3. POST a JSON body to the webhook: { \"contacts\": [{\"email\": \"user@example.com\", \"name\": \"Jane Smith\"}, ...] }"
+    "description": "Receives a list of contacts via webhook (Bearer auth required), validates and rate-limits the batch, verifies each email address using the StopBouncing API, and routes only clean contacts to your CRM. Invalid and disposable addresses are logged and skipped. Valid, role, and unknown addresses pass through.\n\nHow to use:\n1. Create a 'Webhook Auth' Header Auth credential with a strong secret. Add Authorization: Bearer <secret> to all callers.\n2. Create a 'StopBouncing API Key' Header Auth credential with your API key as the value.\n3. Replace the 'Create CRM Contact' node with your CRM's native n8n node (HubSpot, Salesforce, Pipedrive, etc.) using a separate 'CRM API Key' credential.\n4. POST: { \"contacts\": [{\"email\": \"user@example.com\", \"name\": \"Jane\"}, ...] } — max 100 per request.\n\nNote: The Rate Limit Delay node is bypassed in test/manual mode. In production the workflow processes ~54 contacts/min."
   }
 }
