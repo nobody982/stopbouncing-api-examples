@@ -18,7 +18,7 @@
     },
     {
       "parameters": {
-        "fieldToSplitOut": "contacts",
+        "fieldToSplitOut": "body.contacts",
         "options": {}
       },
       "id": "3c4d5e6f-0002-0002-0002-000000000002",
