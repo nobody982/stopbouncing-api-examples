@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "verify-lead",
+        "authentication": "headerAuth",
         "responseMode": "responseNode",
         "options": {}
       },
@@ -13,7 +14,25 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [240, 300],
-      "webhookId": "sb-verify-lead-webhook"
+      "webhookId": "sb-verify-lead-webhook",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhook-auth-credential",
+          "name": "Webhook Auth"
+        }
+      },
+      "notes": "Expects: Authorization: Bearer <your-secret> header.\nBody: { \"email\": \"user@example.com\" }"
+    },
+    {
+      "parameters": {
+        "jsCode": "var body = $input.first().json.body || {};\nvar email = typeof body.email === 'string' ? body.email.trim() : '';\nif (!email) {\n  throw new Error('Request body must contain an \"email\" string field.');\n}\nreturn [{ json: { email: email } }];"
+      },
+      "id": "1a2b3c4d-000a-000a-000a-00000000000a",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "notes": "Validates that body.email is a non-empty string. Throws on missing or empty email — execution stops with a 500 error before hitting the API."
     },
     {
       "parameters": {
@@ -26,7 +45,7 @@
           "parameters": [
             {
               "name": "email",
-              "value": "={{ $json.body.email }}"
+              "value": "={{ $json.email }}"
             }
           ]
         },
@@ -38,7 +57,7 @@
       "name": "Verify Email",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 300],
+      "position": [680, 300],
       "credentials": {
         "httpHeaderAuth": {
           "id": "sb-api-key-credential",
@@ -73,7 +92,8 @@
       "name": "Is Valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [680, 300]
+      "position": [900, 300],
+      "notes": "Accepts only status=valid. Rejects: invalid, disposable, unknown, role.\nTo accept role addresses too, change the condition to: status != invalid AND status != disposable."
     },
     {
       "parameters": {
@@ -111,7 +131,7 @@
       "name": "Set — Accept",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [900, 180]
+      "position": [1120, 180]
     },
     {
       "parameters": {
@@ -133,7 +153,7 @@
       "name": "Respond — Accepted",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1120, 180]
+      "position": [1340, 180]
     },
     {
       "parameters": {
@@ -171,7 +191,7 @@
       "name": "Set — Reject",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [900, 420]
+      "position": [1120, 420]
     },
     {
       "parameters": {
@@ -193,11 +213,22 @@
       "name": "Respond — Rejected",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1120, 420]
+      "position": [1340, 420]
     }
   ],
   "connections": {
     "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
       "main": [
         [
           {
@@ -265,6 +296,6 @@
     "executionOrder": "v1"
   },
   "meta": {
-    "description": "Receives an incoming lead via webhook, verifies the email address using the StopBouncing API, and responds with HTTP 200 (accepted) or HTTP 422 (rejected). Extend the 'Set — Accept' branch to forward valid leads to your CRM or Slack."
+    "description": "Receives an incoming lead via webhook (Bearer auth required), validates the email field, verifies the address using the StopBouncing API, and responds synchronously with HTTP 200 (accepted) or HTTP 422 (rejected).\n\nHow to use:\n1. Create a 'Webhook Auth' Header Auth credential with a strong secret. Add Authorization: Bearer <secret> to all callers.\n2. Create a 'StopBouncing API Key' Header Auth credential with your StopBouncing API key.\n3. POST: { \"email\": \"user@example.com\" } to the webhook URL.\n\nNotes:\n- Only status=valid is accepted (200). Invalid, disposable, unknown, and role addresses are rejected (422).\n- To accept role addresses, update the 'Is Valid?' condition to: status != invalid AND status != disposable.\n- Missing or empty email returns 500 (n8n limitation with responseMode:responseNode). For graceful 400 errors, add continueOnFail on the Validate Input node and route errors to Respond — Rejected.\n- API errors (rate limit, timeout) also return 500. Add continueOnFail on Verify Email to handle them gracefully."
   }
 }
