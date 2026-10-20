@@ -13,7 +13,7 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [240, 300],
+      "position": [240, 380],
       "webhookId": "sb-verify-lead-webhook",
       "credentials": {
         "httpHeaderAuth": {
@@ -21,18 +21,80 @@
           "name": "Webhook Auth"
         }
       },
-      "notes": "Expects: Authorization: Bearer <your-secret> header.\nBody: { \"email\": \"user@example.com\" }"
+      "notes": "POST { \"email\": \"user@example.com\" } with Authorization: Bearer <your-secret> header."
     },
     {
       "parameters": {
-        "jsCode": "var body = $input.first().json.body || {};\nvar email = typeof body.email === 'string' ? body.email.trim() : '';\nif (!email) {\n  throw new Error('Request body must contain an \"email\" string field.');\n}\nreturn [{ json: { email: email } }];"
+        "jsCode": "var body = $input.first().json.body || {};\nvar email = typeof body.email === 'string' ? body.email.trim() : '';\nif (!email) {\n  return [{ json: { _error: 'Request body must contain an \"email\" string field.' } }];\n}\nreturn [{ json: { email: email } }];"
       },
       "id": "1a2b3c4d-000a-000a-000a-00000000000a",
       "name": "Validate Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [460, 300],
-      "notes": "Validates that body.email is a non-empty string. Throws on missing or empty email — execution stops with a 500 error before hitting the API."
+      "position": [460, 380],
+      "notes": "Returns { email } on success. Returns { _error: '...' } on missing/empty email. Never throws — error is caught by Input Error? downstream."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-input-error",
+              "leftValue": "={{ $json._error ? 'error' : 'ok' }}",
+              "rightValue": "error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-000b-000b-000b-00000000000b",
+      "name": "Input Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 380],
+      "notes": "true = validation failed (missing/empty email) → 422. false = email present → call API."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-badreq-accepted",
+              "name": "accepted",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "assign-badreq-status",
+              "name": "status",
+              "value": "error",
+              "type": "string"
+            },
+            {
+              "id": "assign-badreq-message",
+              "name": "message",
+              "value": "={{ $json._error }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-000c-000c-000c-00000000000c",
+      "name": "Set — Bad Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 200]
     },
     {
       "parameters": {
@@ -57,13 +119,83 @@
       "name": "Verify Email",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [680, 300],
+      "position": [900, 500],
+      "continueOnFail": true,
       "credentials": {
         "httpHeaderAuth": {
           "id": "sb-api-key-credential",
           "name": "StopBouncing API Key"
         }
-      }
+      },
+      "notes": "On API error (malformed email, rate limit, timeout), sets $json.error via continueOnFail — caught by Verify Error? downstream."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-verify-error",
+              "leftValue": "={{ $json.error ? 'error' : 'ok' }}",
+              "rightValue": "error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-000d-000d-000d-00000000000d",
+      "name": "Verify Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1120, 500],
+      "notes": "true = API call failed (malformed email, rate limit, timeout) → 422. false = API responded normally → check status."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-svcerr-accepted",
+              "name": "accepted",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "assign-svcerr-email",
+              "name": "email",
+              "value": "={{ $('Validate Input').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-svcerr-status",
+              "name": "status",
+              "value": "error",
+              "type": "string"
+            },
+            {
+              "id": "assign-svcerr-message",
+              "name": "message",
+              "value": "Email could not be verified at this time. Please try again.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-000e-000e-000e-00000000000e",
+      "name": "Set — Service Error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1340, 320]
     },
     {
       "parameters": {
@@ -92,8 +224,8 @@
       "name": "Is Valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [900, 300],
-      "notes": "Accepts only status=valid. Rejects: invalid, disposable, unknown, role.\nTo accept role addresses too, change the condition to: status != invalid AND status != disposable."
+      "position": [1340, 560],
+      "notes": "Accepts only status=valid. Rejects: invalid, disposable, unknown, role.\nTo accept role addresses: change condition to status != invalid AND status != disposable."
     },
     {
       "parameters": {
@@ -131,7 +263,7 @@
       "name": "Set — Accept",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1120, 180]
+      "position": [1560, 440]
     },
     {
       "parameters": {
@@ -153,7 +285,7 @@
       "name": "Respond — Accepted",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1340, 180]
+      "position": [1780, 440]
     },
     {
       "parameters": {
@@ -191,7 +323,7 @@
       "name": "Set — Reject",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1120, 420]
+      "position": [1560, 640]
     },
     {
       "parameters": {
@@ -213,7 +345,7 @@
       "name": "Respond — Rejected",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1340, 420]
+      "position": [1780, 560]
     }
   ],
   "connections": {
@@ -232,7 +364,36 @@
       "main": [
         [
           {
+            "node": "Input Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Error?": {
+      "main": [
+        [
+          {
+            "node": "Set — Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Verify Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set — Bad Request": {
+      "main": [
+        [
+          {
+            "node": "Respond — Rejected",
             "type": "main",
             "index": 0
           }
@@ -243,7 +404,36 @@
       "main": [
         [
           {
+            "node": "Verify Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Error?": {
+      "main": [
+        [
+          {
+            "node": "Set — Service Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set — Service Error": {
+      "main": [
+        [
+          {
+            "node": "Respond — Rejected",
             "type": "main",
             "index": 0
           }
@@ -296,6 +486,6 @@
     "executionOrder": "v1"
   },
   "meta": {
-    "description": "Receives an incoming lead via webhook (Bearer auth required), validates the email field, verifies the address using the StopBouncing API, and responds synchronously with HTTP 200 (accepted) or HTTP 422 (rejected).\n\nHow to use:\n1. Create a 'Webhook Auth' Header Auth credential with a strong secret. Add Authorization: Bearer <secret> to all callers.\n2. Create a 'StopBouncing API Key' Header Auth credential with your StopBouncing API key.\n3. POST: { \"email\": \"user@example.com\" } to the webhook URL.\n\nNotes:\n- Only status=valid is accepted (200). Invalid, disposable, unknown, and role addresses are rejected (422).\n- To accept role addresses, update the 'Is Valid?' condition to: status != invalid AND status != disposable.\n- Missing or empty email returns 500 (n8n limitation with responseMode:responseNode). For graceful 400 errors, add continueOnFail on the Validate Input node and route errors to Respond — Rejected.\n- API errors (rate limit, timeout) also return 500. Add continueOnFail on Verify Email to handle them gracefully."
+    "description": "Receives an incoming lead via webhook (Bearer auth required), validates the email field, verifies the address using the StopBouncing API, and responds synchronously with HTTP 200 (accepted) or HTTP 422 (rejected). Invalid inputs are caught before reaching the API — no credits consumed for malformed requests.\n\nHow to use:\n1. Create a 'Webhook Auth' HTTP Header Auth credential with your chosen secret. Set Authorization header to Bearer <secret> on all callers.\n2. Create a 'StopBouncing API Key' HTTP Header Auth credential. Header name: Authorization. Value: Bearer <your-sb-api-key>.\n3. POST: { \"email\": \"user@example.com\" } to the webhook URL.\n\nResponse shape:\n- 200: { accepted: true, email, status: \"valid\", credits_remaining }\n- 422: { accepted: false, email, status: \"invalid|disposable|unknown|role|error\", message }\n- 401: missing or wrong Authorization header (handled automatically by n8n)\n\nNotes:\n- Only status=valid leads are accepted. To also accept role addresses (info@, support@, …), update the 'Is Valid?' condition to: status != invalid AND status != disposable.\n- Missing or empty email returns 422 immediately (zero credits consumed).\n- API errors (malformed format, rate limit, timeout) return 422 via the Verify Error? path."
   }
 }
