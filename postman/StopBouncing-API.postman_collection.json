@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "a4f2e8c1-3b7d-4e9f-8a21-5c6d7e8f9012",
-    "name": "StopBouncing API",
-    "description": "# StopBouncing Email Verification API\n\nVerify email addresses in real time — syntax, DNS, SMTP, disposable detection, and catch-all handling in a single API call.\n\n**Base URL:** `https://www.stopbouncing.com/api/v1`\n\n**Get an API key:** https://www.stopbouncing.com/register\n\n**Full documentation:** https://www.stopbouncing.com/api-docs\n\n**GitHub:** https://github.com/nobody982/stopbouncing-api-examples\n\n---\n\n## Authentication\n\nAll requests require a Bearer token in the `Authorization` header:\n\n```\nAuthorization: Bearer sb_YOUR_API_KEY_HERE\n```\n\nSet the `api_key` variable in the **StopBouncing API** environment before sending any requests.\n\n## Rate limits\n\n60 requests per minute per API key. HTTP 429 when exceeded. The `retry_after` field in the 429 response gives the reset interval in seconds.\n\n## Credits\n\nEach successful verification consumes one credit. HTTP 402 when exhausted. Credits are purchased at https://www.stopbouncing.com/pricing and never expire.\n\n## Status values\n\n| Value | Meaning |\n|---|---|\n| `valid` | Address exists and is deliverable |\n| `invalid` | Address does not exist |\n| `unknown` | Cannot confirm — catch-all domain, server timeout, or temporary block |\n| `disposable` | Temporary or throwaway inbox |\n| `role` | Shared inbox (info@, admin@, support@, noreply@, etc.) |",
+    "name": "StopBouncing Email Verification API",
+    "description": "Check whether an email address can receive mail, with one request.\n\n1. Create a free account at https://www.stopbouncing.com/register. You get 100 credits after confirming your email address.\n2. Create an API key at https://www.stopbouncing.com/dashboard/api-keys.\n3. Paste it into the `api_key` variable of this collection. Use the current value, so your key isn't shared when you share the collection.\n4. Put the address in the `email` variable and send the request.\n\n**Credits:** one per checked address. An error costs nothing.\n**Rate limit:** 60 requests per minute per key.\n**`status`:** `valid`, `invalid`, `unknown`, `disposable` or `role`. An address on a catch-all domain is `unknown` with `catch_all: true`. Don't treat `unknown` as invalid.\n\nDocumentation: https://www.stopbouncing.com/api-docs",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -15,184 +15,41 @@
       }
     ]
   },
-  "variable": [
-    {
-      "key": "base_url",
-      "value": "https://www.stopbouncing.com/api/v1",
-      "type": "string",
-      "description": "API base URL. Do not change."
-    },
-    {
-      "key": "api_key",
-      "value": "sb_YOUR_API_KEY_HERE",
-      "type": "string",
-      "description": "Your StopBouncing API key. Get one free at https://www.stopbouncing.com/register"
-    }
-  ],
   "item": [
     {
-      "name": "Verify Email",
-      "description": "Verify a single email address. Consumes one credit on success.\n\nBoth GET (query param) and POST (JSON body) are supported — use whichever fits your integration.",
-      "item": [
-        {
-          "name": "GET — verify by query param",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "",
-                  "pm.test('Response has required fields', () => {",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body).to.have.property('email').that.is.a('string');",
-                  "    pm.expect(body).to.have.property('status').that.is.a('string');",
-                  "    pm.expect(body).to.have.property('credits_remaining').that.is.a('number');",
-                  "});",
-                  "",
-                  "pm.test('Status is a valid value', () => {",
-                  "    const valid = ['valid', 'invalid', 'unknown', 'disposable', 'role'];",
-                  "    pm.expect(valid).to.include(pm.response.json().status);",
-                  "});",
-                  "",
-                  "// Store credits_remaining for comparison in later requests",
-                  "pm.environment.set('credits_after_verify', pm.response.json().credits_remaining);"
-                ],
-                "type": "text/javascript"
-              }
-            }
+      "name": "Verify an address",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/verify",
+          "host": [
+            "{{base_url}}"
           ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=user@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [
-                {
-                  "key": "email",
-                  "value": "user@example.com",
-                  "description": "The email address to verify. URL-encode special characters (+ signs, etc.)."
-                }
-              ]
-            },
-            "description": "Verify a single email address via GET request. The email is passed as a query parameter.\n\n**Credit consumption:** 1 credit per successful request (200 OK). No credit is charged for 400, 401, or 402 errors. Credits are refunded for 502 errors."
-          },
-          "response": [
-            {
-              "name": "200 OK — valid",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=user@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "user@example.com"}]
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"email\": \"user@example.com\",\n  \"status\": \"valid\",\n  \"credits_remaining\": 4920\n}"
-            },
-            {
-              "name": "200 OK — invalid",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=notreal@fakexyz123.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "notreal@fakexyz123.com"}]
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"email\": \"notreal@fakexyz123.com\",\n  \"status\": \"invalid\",\n  \"credits_remaining\": 4919\n}"
-            },
-            {
-              "name": "200 OK — unknown (catch-all domain)",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=anyone@catch-all-domain.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "anyone@catch-all-domain.com"}]
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"email\": \"anyone@catch-all-domain.com\",\n  \"status\": \"unknown\",\n  \"credits_remaining\": 4918\n}"
-            },
-            {
-              "name": "200 OK — disposable",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=temp@mailinator.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "temp@mailinator.com"}]
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"email\": \"temp@mailinator.com\",\n  \"status\": \"disposable\",\n  \"credits_remaining\": 4917\n}"
-            },
-            {
-              "name": "200 OK — role (shared inbox)",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=info@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "info@example.com"}]
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"email\": \"info@example.com\",\n  \"status\": \"role\",\n  \"credits_remaining\": 4916\n}"
-            }
+          "path": [
+            "verify"
           ]
         },
-        {
-          "name": "POST — verify with JSON body",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "",
-                  "pm.test('Response has required fields', () => {",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body).to.have.property('email').that.is.a('string');",
-                  "    pm.expect(body).to.have.property('status').that.is.a('string');",
-                  "    pm.expect(body).to.have.property('credits_remaining').that.is.a('number');",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
             }
-          ],
-          "request": {
+          }
+        },
+        "description": "Checks one address and costs one credit. The address goes in the body, so it stays out of web server logs."
+      },
+      "response": [
+        {
+          "name": "Valid",
+          "originalRequest": {
             "method": "POST",
             "header": [
               {
@@ -200,354 +57,525 @@
                 "value": "application/json"
               }
             ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\"\n}",
+              "raw": "{\n  \"email\": \"jane.doe@example.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            },
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"email\": \"jane.doe@example.com\",\n  \"status\": \"valid\",\n  \"catch_all\": false,\n  \"role\": false,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 99\n}"
+        },
+        {
+          "name": "Invalid",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{base_url}}/verify",
-              "host": ["{{base_url}}"],
-              "path": ["verify"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
             },
-            "description": "Verify a single email address via POST request with a JSON body. Useful when the email address contains characters that are awkward to URL-encode in query params.\n\n**Request body:**\n```json\n{ \"email\": \"user@example.com\" }\n```\n\n**Credit consumption:** Same as GET — 1 credit per successful request."
-          },
-          "response": [
-            {
-              "name": "200 OK — valid",
-              "originalRequest": {
-                "method": "POST",
-                "header": [{"key": "Content-Type", "value": "application/json"}],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\"email\": \"user@example.com\"}"
-                },
-                "url": {
-                  "raw": "{{base_url}}/verify",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"]
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
                 }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"email\": \"user@example.com\",\n  \"status\": \"valid\",\n  \"credits_remaining\": 4920\n}"
-            },
-            {
-              "name": "400 Bad Request — invalid email in body",
-              "originalRequest": {
-                "method": "POST",
-                "header": [{"key": "Content-Type", "value": "application/json"}],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\"email\": \"not-an-email\"}"
-                },
-                "url": {
-                  "raw": "{{base_url}}/verify",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"]
-                }
-              },
-              "status": "Bad Request",
-              "code": 400,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Invalid request body. Expected JSON: { \\\"email\\\": \\\"...\\\" }\"\n}"
+              }
             }
-          ]
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"email\": \"nobody@example.com\",\n  \"status\": \"invalid\",\n  \"catch_all\": false,\n  \"role\": false,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 98\n}"
+        },
+        {
+          "name": "Catch-all domain",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane@example.org\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"email\": \"jane@example.org\",\n  \"status\": \"unknown\",\n  \"catch_all\": true,\n  \"role\": false,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 97\n}"
+        },
+        {
+          "name": "Unknown",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane@example.net\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"email\": \"jane@example.net\",\n  \"status\": \"unknown\",\n  \"catch_all\": false,\n  \"role\": false,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 96\n}"
+        },
+        {
+          "name": "Disposable",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"temp123@mailinator.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"email\": \"temp123@mailinator.com\",\n  \"status\": \"disposable\",\n  \"catch_all\": false,\n  \"role\": false,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 95\n}"
+        },
+        {
+          "name": "Role",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"info@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"email\": \"info@example.com\",\n  \"status\": \"role\",\n  \"catch_all\": false,\n  \"role\": true,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 94\n}"
+        },
+        {
+          "name": "400 Bad Request",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane.doe@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"error\": \"Invalid request body. Expected JSON: { \\\"email\\\": \\\"...\\\" }\"\n}"
+        },
+        {
+          "name": "401 Unauthorized",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane.doe@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"error\": \"API key not found or has been revoked.\"\n}"
+        },
+        {
+          "name": "402 Payment Required",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane.doe@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Payment Required",
+          "code": 402,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"error\": \"Insufficient credits. Please top up your account at stopbouncing.com/dashboard/billing.\",\n  \"credits_remaining\": 0\n}"
+        },
+        {
+          "name": "429 Too Many Requests",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane.doe@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Too Many Requests",
+          "code": 429,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"error\": \"Rate limit exceeded. Maximum 60 requests per minute per API key.\",\n  \"retry_after\": 60\n}"
+        },
+        {
+          "name": "503 Service Unavailable",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane.doe@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Service Unavailable",
+          "code": 503,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"error\": \"Verification temporarily unavailable. No credit was charged.\"\n}"
+        }
+      ],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('The check was done', () => pm.response.to.have.status(200));",
+              "pm.test('The result is a known status', () => pm.expect(pm.response.json().status).to.be.oneOf(['valid', 'invalid', 'unknown', 'disposable', 'role']));"
+            ]
+          }
         }
       ]
     },
     {
-      "name": "Error Reference",
-      "description": "Reference requests that demonstrate each error response. Use these to confirm your error-handling code is working correctly.",
-      "item": [
-        {
-          "name": "400 — missing email param",
-          "event": [
+      "name": "Verify with GET (deprecated)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/verify?email={{email}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "verify"
+          ],
+          "query": [
             {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Has error field', () => pm.expect(pm.response.json()).to.have.property('error'));"
-                ],
-                "type": "text/javascript"
-              }
+              "key": "email",
+              "value": "{{email}}",
+              "description": "The address to check, URL-encoded."
+            }
+          ]
+        },
+        "description": "Still works, but puts the address in the URL. Use POST for new integrations."
+      },
+      "response": [
+        {
+          "name": "Valid",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/verify?email=jane.doe%40example.com",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "verify"
+              ],
+              "query": [
+                {
+                  "key": "email",
+                  "value": "jane.doe%40example.com",
+                  "description": "The address to check, URL-encoded."
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
             }
           ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify",
-              "host": ["{{base_url}}"],
-              "path": ["verify"]
-            },
-            "description": "GET request with no `email` query parameter. Returns 400 Bad Request."
-          },
-          "response": [
-            {
-              "name": "400 Bad Request",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {"raw": "{{base_url}}/verify", "host": ["{{base_url}}"], "path": ["verify"]}
-              },
-              "status": "Bad Request",
-              "code": 400,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Invalid or missing 'email' query parameter.\"\n}"
-            }
-          ]
-        },
-        {
-          "name": "401 — no Authorization header",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"]
-              }
-            }
-          ],
-          "request": {
-            "auth": {"type": "noauth"},
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=test@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [{"key": "email", "value": "test@example.com"}]
-            },
-            "description": "No `Authorization` header. Returns 401 Unauthorized."
-          },
-          "response": [
-            {
-              "name": "401 Unauthorized — no header",
-              "originalRequest": {
-                "auth": {"type": "noauth"},
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=test@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "test@example.com"}]
-                }
-              },
-              "status": "Unauthorized",
-              "code": 401,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Missing or malformed Authorization header. Expected: Bearer sb_...\"\n}"
-            }
-          ]
-        },
-        {
-          "name": "401 — wrong key format (not sb_)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"]
-              }
-            }
-          ],
-          "request": {
-            "auth": {
-              "type": "bearer",
-              "bearer": [{"key": "token", "value": "invalid_key_not_sb_prefix", "type": "string"}]
-            },
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=test@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [{"key": "email", "value": "test@example.com"}]
-            },
-            "description": "Key supplied but doesn't start with `sb_`. Returns 401."
-          },
-          "response": [
-            {
-              "name": "401 Unauthorized — invalid format",
-              "originalRequest": {
-                "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "invalid_key_not_sb_prefix", "type": "string"}]},
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=test@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "test@example.com"}]
-                }
-              },
-              "status": "Unauthorized",
-              "code": 401,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Invalid API key format. Keys must start with 'sb_'.\"\n}"
-            }
-          ]
-        },
-        {
-          "name": "401 — valid format, revoked key",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"]
-              }
-            }
-          ],
-          "request": {
-            "auth": {
-              "type": "bearer",
-              "bearer": [{"key": "token", "value": "sb_revokedkeyfortestingonly000000", "type": "string"}]
-            },
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=test@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [{"key": "email", "value": "test@example.com"}]
-            },
-            "description": "Correct `sb_` prefix, but the key doesn't exist in the database (or has been revoked). Returns 401.\n\nNote: this request uses a fake key. The response is shown as a saved example — it won't execute successfully."
-          },
-          "response": [
-            {
-              "name": "401 Unauthorized — key not found / revoked",
-              "originalRequest": {
-                "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "sb_revokedkeyfortestingonly000000", "type": "string"}]},
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=test@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "test@example.com"}]
-                }
-              },
-              "status": "Unauthorized",
-              "code": 401,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"API key not found or has been revoked.\"\n}"
-            }
-          ]
-        },
-        {
-          "name": "402 — no credits",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=test@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [{"key": "email", "value": "test@example.com"}]
-            },
-            "description": "Returned when your account has zero credits remaining. Top up at https://www.stopbouncing.com/dashboard/billing.\n\nNote: `credits_remaining` is always `0` in a 402 response."
-          },
-          "response": [
-            {
-              "name": "402 Payment Required",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=test@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "test@example.com"}]
-                }
-              },
-              "status": "Payment Required",
-              "code": 402,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Insufficient credits. Please top up your account at stopbouncing.com/dashboard/billing.\",\n  \"credits_remaining\": 0\n}"
-            }
-          ]
-        },
-        {
-          "name": "429 — rate limit exceeded",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=test@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [{"key": "email", "value": "test@example.com"}]
-            },
-            "description": "Returned when you exceed 60 requests per minute per API key.\n\n`retry_after` is always `60` (seconds). Wait 60 seconds before retrying — there is no benefit to retrying sooner."
-          },
-          "response": [
-            {
-              "name": "429 Too Many Requests",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=test@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "test@example.com"}]
-                }
-              },
-              "status": "Too Many Requests",
-              "code": 429,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Rate limit exceeded. Maximum 60 requests per minute per API key.\",\n  \"retry_after\": 60\n}"
-            }
-          ]
-        },
-        {
-          "name": "502 — provider error (credit refunded)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/verify?email=test@example.com",
-              "host": ["{{base_url}}"],
-              "path": ["verify"],
-              "query": [{"key": "email", "value": "test@example.com"}]
-            },
-            "description": "Returned on a temporary upstream verification error. **The credit is automatically refunded** — your balance does not decrease on a 502.\n\nRetry after a short delay (30–60 seconds). If 502s persist, check https://www.stopbouncing.com/status."
-          },
-          "response": [
-            {
-              "name": "502 Bad Gateway",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/verify?email=test@example.com",
-                  "host": ["{{base_url}}"],
-                  "path": ["verify"],
-                  "query": [{"key": "email", "value": "test@example.com"}]
-                }
-              },
-              "status": "Bad Gateway",
-              "code": 502,
-              "_postman_previewlanguage": "json",
-              "header": [{"key": "Content-Type", "value": "application/json"}],
-              "body": "{\n  \"error\": \"Verification provider error. Credit has been refunded.\"\n}"
-            }
-          ]
+          "body": "{\n  \"email\": \"jane.doe@example.com\",\n  \"status\": \"valid\",\n  \"catch_all\": false,\n  \"role\": false,\n  \"credits_charged\": 1,\n  \"credits_remaining\": 99\n}"
         }
       ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://www.stopbouncing.com/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "sb_your_api_key_here",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "jane.doe@example.com",
+      "type": "string"
     }
   ]
 }

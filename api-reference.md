@@ -19,23 +19,28 @@ Get your API key at https://www.stopbouncing.com/dashboard/api-keys.
 
 ## Endpoints
 
-### `GET /verify`
+### `POST /verify`
 
 Verify a single email address.
 
 #### Request
 
 ```
-GET /api/v1/verify?email={email}
+POST /api/v1/verify
 Host: www.stopbouncing.com
 Authorization: Bearer sb_YOUR_API_KEY_HERE
+Content-Type: application/json
+
+{ "email": "user@example.com" }
 ```
 
-**Query parameters**
+`GET /api/v1/verify?email={email}` still works but is deprecated. Responses to it carry a `Deprecation: true` header.
+
+**Body fields**
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `email` | string | Yes | The email address to verify. URL-encode special characters. |
+| `email` | string | Yes | The email address to verify. In a `GET` request, URL-encode it. |
 
 #### Response — 200 OK
 
@@ -43,7 +48,10 @@ Authorization: Bearer sb_YOUR_API_KEY_HERE
 {
   "email": "user@example.com",
   "status": "valid",
-  "credits_remaining": 4920
+  "catch_all": false,
+  "role": false,
+  "credits_charged": 1,
+  "credits_remaining": 4919
 }
 ```
 
@@ -53,6 +61,9 @@ Authorization: Bearer sb_YOUR_API_KEY_HERE
 |---|---|---|
 | `email` | string | The email address that was checked |
 | `status` | string | Verification result — see status values below |
+| `catch_all` | boolean | `true` when the domain accepts mail for every address. The status is then `unknown` |
+| `role` | boolean | `true` for a shared inbox such as info@ or support@ |
+| `credits_charged` | integer | Credits this request cost |
 | `credits_remaining` | integer | Your remaining credit balance after this request |
 
 **Status values**
@@ -124,15 +135,15 @@ POST body equivalent:
 }
 ```
 
-**502 Bad Gateway — temporary provider error**
+**502 Bad Gateway or 503 Service Unavailable**
 
 ```json
 {
-  "error": "Verification provider error. Credit has been refunded."
+  "error": "Verification temporarily unavailable. No credit was charged."
 }
 ```
 
-> A 502 means the credit was automatically refunded. Retry after a short delay.
+> No credit is charged. Retry after a short delay, or after `Retry-After` seconds if that header is present.
 
 ---
 
