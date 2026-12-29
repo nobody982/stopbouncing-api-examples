@@ -4,6 +4,7 @@ Email verification API examples, Postman collection, and n8n workflows.
 
 **API base URL:** `https://www.stopbouncing.com/api/v1`  
 **Docs:** https://www.stopbouncing.com/api-docs  
+**OpenAPI file:** https://www.stopbouncing.com/openapi.json  
 **Get an API key:** https://www.stopbouncing.com/register
 
 ---
